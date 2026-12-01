@@ -266,8 +266,9 @@ function moduleSubjectIds(module) {
 }
 
 /**
- * Lernreihenfolge: Module nach nächster Klausur; je Modul zuerst die fälligen
- * Karten (älteste Fälligkeit zuerst), danach die neuen Karten.
+ * Lernreihenfolge: Module nach nächster Klausur; je Modul zuerst die fälligen,
+ * danach die neuen Karten. Innerhalb dieser Gruppen ist die Reihenfolge jedes
+ * Mal zufällig, damit man sich nicht die Abfolge der Karten einprägt.
  * @param {object} scope {type:'all'} | {type:'module', id} | {type:'subject', id}
  * @returns {string[]} Karten-IDs
  */
@@ -285,12 +286,10 @@ function buildQueue(state, scope, now) {
     state.cards.forEach(function (c) {
       if (!subj.has(c.subjectId)) return;
       if (!c.due) { fresh.push(c.id); return; }
-      const e = effectiveDue(c, m.examDate, d, today);
-      if (e <= today) due.push({ id: c.id, e: e });
+      if (effectiveDue(c, m.examDate, d, today) <= today) due.push(c.id);
     });
-    due.sort(function (a, b) { return a.e < b.e ? -1 : a.e > b.e ? 1 : 0; });
-    due.forEach(function (x) { ids.push(x.id); });
-    fresh.forEach(function (id) { ids.push(id); });
+    shuffle(due).forEach(function (id) { ids.push(id); });
+    shuffle(fresh).forEach(function (id) { ids.push(id); });
   });
   return ids;
 }
