@@ -934,7 +934,24 @@ function viewSubject(p) {
     '<span>Freies Üben</span><small>' + plural(z.total, 'Karte', 'Karten') + ', zufällig</small></button></div>' +
     '<button class="btn" data-action="new-card">+ Neue Karte</button>' +
     (z.total > 5 ? '<input class="input" id="search" type="search" placeholder="Karten durchsuchen" value="' + h(ui.search) + '" autocomplete="off">' : '') +
-    '<div id="cardlist">' + cardListHtml(f.subject.id) + '</div></div>';
+    '<div id="cardlist">' + cardListHtml(f.subject.id) + '</div>' +
+    (z.total ? '<button class="btn danger" data-action="delete-cards">Karten löschen …</button>' : '') +
+    '</div>';
+}
+
+/**
+ * Karten eines Teilfachs nach Thema gruppieren (Groß-/Kleinschreibung egal,
+ * wie in der Statistik). Liefert [{key, name, ids}] in der Reihenfolge des Auftretens.
+ */
+function cardsByTopic(subjectId) {
+  const map = Object.create(null), list = [];
+  state.cards.forEach(function (c) {
+    if (c.subjectId !== subjectId) return;
+    const key = c.topic.toLowerCase();
+    if (!map[key]) { map[key] = { key: key, name: c.topic || 'Ohne Thema', ids: [] }; list.push(map[key]); }
+    map[key].ids.push(c.id);
+  });
+  return list;
 }
 
 /* ---------- Karte anlegen / bearbeiten -------------------------------------- */
@@ -1489,6 +1506,35 @@ const actions = {
     if (!await confirmDialog('Karte löschen?', 'Die Karte und ihr Lernstand werden endgültig gelöscht.', 'Löschen', true)) return;
     state.cards = state.cards.filter(function (c) { return c.id !== id; });
     saveState(); back(); toast('Karte gelöscht.');
+  },
+
+  /** Mehrere Karten eines Teilfachs auf einmal löschen: alle oder ein Thema. */
+  'delete-cards': async function () {
+    const f = findSubject(ui.view.params.subjectId);
+    if (!f) return;
+    const themen = cardsByTopic(f.subject.id);
+    const alle = themen.reduce(function (n, t) { return n + t.ids.length; }, 0);
+    if (!alle) return;
+    const optionen = '<option value="*">Alle Karten (' + alle + ')</option>' +
+      (themen.length > 1 ? themen.map(function (t, i) {
+        return '<option value="' + i + '">Thema: ' + h(t.name) + ' (' + t.ids.length + ')</option>';
+      }).join('') : '');
+    const r = await dialog({
+      title: 'Karten löschen',
+      html: '<p>Aus „' + h(f.subject.name) + '“ löschen:</p><select class="input" name="ziel">' + optionen + '</select>' +
+        '<p class="muted small">Die Karten und ihr Lernstand werden endgültig gelöscht. Das lässt sich nicht rückgängig machen – außer über ein vorher exportiertes Backup.</p>',
+      buttons: [{ label: 'Abbrechen', value: 'no' }, { label: 'Löschen', value: 'yes', kind: 'danger' }]
+    });
+    if (r.value !== 'yes') return;
+    const weg = new Set(r.form.ziel === '*'
+      ? themen.reduce(function (a, t) { return a.concat(t.ids); }, [])
+      : (themen[Number(r.form.ziel)] || { ids: [] }).ids);
+    if (!weg.size) return;
+    state.cards = state.cards.filter(function (c) { return !weg.has(c.id); });
+    saveState();
+    ui.search = '';
+    render(true);
+    toast(plural(weg.size, 'Karte', 'Karten') + ' gelöscht.');
   },
 
   'open-module': function (el) { go('module', { moduleId: el.dataset.id }); },
